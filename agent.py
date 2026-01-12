@@ -111,13 +111,13 @@ def create_order_tool_factory(agent_instance):
                     # 🔍 DEBUG: Agent calling save
                     log.info(f"🔍 DEBUG: Agent save_order_async starting...")
                     
-                    # Use the new Clover-integrated method (fully async)
+                    # Save order to database
                     items_payload = [item.model_dump() for item in items]
                     log.info(f"🔍 DEBUG: Items payload: {items_payload}")
                     
                     # Get database driver (lazy initialization)
                     driver = get_db_driver()
-                    result = await driver.create_order_with_clover(
+                    result = driver.create_order(
                         final_phone, items_payload, name, address
                     )
                     
@@ -125,7 +125,7 @@ def create_order_tool_factory(agent_instance):
                     
                     if result:
                         agent_instance.order_placed = True
-                        log.info(f"✅ Order saved (MongoDB + Clover POS)")
+                        log.info(f"✅ Order saved to MongoDB")
                         asyncio.create_task(agent_instance._terminate_call_after_delay())
                 except Exception as e:
                     log.error(f"Async order save failed: {e}")
@@ -185,7 +185,7 @@ class RestaurantAgent(Agent):
 
     async def on_message(self, message, session):
         if self.termination_started:
-            return "The call is ending. Merci d’avoir choisi le restaurant capsme ! Au revoir !"
+            return "The call is ending. Merci d'avoir choisi Caps Me ! Au revoir !"
         try:
             # Use reasonable timeout - balance between waiting and responsiveness
             # If LLM is consistently slow, fallback will kick in
@@ -220,7 +220,7 @@ class RestaurantAgent(Agent):
             # Generate greeting (enabled by default, can be disabled with ENABLE_TTS=0)
             if os.getenv("ENABLE_TTS", "1") != "0":
                 session.generate_reply(
-                    instructions='Say the complete greeting in french: "Bonjour ! Bienvenue au restaurant capsme. Je suis Emma. Que souhaitez-vous commander aujourd’hui ?" Say all parts of the greeting - do not skip any words.'
+                    instructions='Say the complete greeting in french: "Bonjour ! Merci de contacter Caps Me. Je suis Sarah. Comment puis-je vous aider aujourd\'hui ?" Say all parts of the greeting - do not skip any words.'
                 )
         except Exception as e:
             log.warning(f"Greeting generation error: {e}, continuing anyway")
@@ -241,7 +241,7 @@ class RestaurantAgent(Agent):
                     if os.getenv("ENABLE_TTS", "1") != "0":
                         await asyncio.wait_for(
                             self.current_session.generate_reply(
-                                instructions="Say: Merci d’avoir choisi le restaurant capsme ! Au revoir !"
+                                instructions="Say: Merci d'avoir choisi Caps Me ! Au revoir !"
                             ),
                             timeout=4.0
                         )

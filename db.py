@@ -15,16 +15,6 @@ import logging
 # Import datetime for timestamps
 from datetime import datetime
 
-# Import Clover integration
-CLOVER_ENABLED = False
-_clover_import_error = None
-
-try:
-    from clover import get_clover_client
-    CLOVER_ENABLED = False
-except Exception as e:
-    _clover_import_error = str(e)
-    # Don't log here - will log later when actually used
 
 # ---------- Load .env file and initialize MongoDB URI ----------
 
@@ -50,11 +40,11 @@ try:
     
     client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
 
-    # Access the 'restaurant' database
-    db = client["bhawarchi"]
+    # Access the 'capsme' database
+    db = client["capsme"]
 
-    # Access the 'orders' collection within the 'restaurant' database
-    orders_collection = db["orders"]
+    # Access the 'capsme' collection within the 'capsme' database
+    orders_collection = db["capsme"]
 
 except (PyMongoError, ValueError) as e:
     # Re-raise, but also log for visibility
@@ -138,83 +128,6 @@ class DatabaseDriver:
             self.log.error(f"Database: Insert failed: {e}")
             return None
     
-    # Create order and sync to Clover POS (async version)
-    async def create_order_with_clover(self, phone: str, items: List[Dict[str, Any]], name: str = None, address: str = None, caller_phone: str = None) -> Optional[dict]:
-        """
-        Create order in MongoDB and sync to Clover POS.
-        
-        This is an async wrapper that:
-        1. Saves order to MongoDB (your database)
-        2. Sends order to Clover POS (restaurant system)
-        
-        Args:
-            phone: Customer phone number
-            items: List of order items
-            name: Customer name (optional)
-            address: Delivery address (optional)
-            caller_phone: Extracted caller phone (optional)
-        
-        Returns:
-            Order document if successful, None otherwise
-        """
-        # 🔍 DEBUG: Entry point
-        self.log.info(f"🔍 DEBUG: create_order_with_clover called - phone={phone}, items_count={len(items)}")
-        
-        # Step 1: Save to MongoDB (always do this first)
-        order = self.create_order(phone, items, name, address, caller_phone)
-        
-        if not order:
-            self.log.error("Failed to save order to MongoDB")
-            return None
-        
-        # 🔍 DEBUG: MongoDB save status
-        self.log.info(f"🔍 DEBUG: MongoDB save OK, order_id={order.get('_id')}")
-        
-        # Step 2: Sync to Clover POS (don't fail if this doesn't work)
-        # 🔍 DEBUG: Check if Clover is enabled
-        if CLOVER_ENABLED:
-            self.log.info(f"🔍 DEBUG: ✅ Clover integration ENABLED")
-        else:
-            self.log.warning(f"🔍 DEBUG: ⚠️ Clover integration DISABLED - {_clover_import_error or 'check .env file'}")
-        
-        if CLOVER_ENABLED:
-            try:
-                self.log.info(f"🔍 DEBUG: Getting Clover client...")
-                clover_client = get_clover_client()
-                
-                self.log.info(f"🔍 DEBUG: Calling clover_client.create_order...")
-                clover_order_id = await clover_client.create_order(
-                    phone=phone,
-                    items=items,
-                    name=name,
-                    address=address
-                )
-                
-                self.log.info(f"🔍 DEBUG: Clover API returned: {clover_order_id}")
-                
-                if clover_order_id:
-                    self.log.info(f"✅ Order synced to Clover POS: {clover_order_id}")
-                    # Update MongoDB with Clover order ID
-                    try:
-                        from bson.objectid import ObjectId
-                        self.collection.update_one(
-                            {"_id": ObjectId(order["_id"])},
-                            {"$set": {"clover_order_id": clover_order_id}}
-                        )
-                        order["clover_order_id"] = clover_order_id
-                    except Exception as e:
-                        self.log.warning(f"Could not update Clover order ID in MongoDB: {e}")
-                else:
-                    self.log.warning("⚠️ Failed to sync order to Clover (order saved in MongoDB)")
-            except Exception as e:
-                self.log.error(f"⚠️ Clover sync error: {e} (order saved in MongoDB)")
-                import traceback
-                self.log.error(f"🔍 DEBUG: Traceback: {traceback.format_exc()}")
-        else:
-            self.log.warning("🔍 DEBUG: Clover integration DISABLED - check .env file")
-        
-        return order
-
     # Retrieve an order document by phone number
     def get_order_by_phone(self, phone: str) -> Optional[dict]:
         try:
